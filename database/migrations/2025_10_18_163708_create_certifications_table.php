@@ -11,18 +11,20 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('certifications', function (Blueprint $table) {
+        Schema::create('certificates', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('cv_id')->constrained()->onDelete('cascade');
-            $table->string('certification_name');
+            $table->string('name');
             $table->string('issuing_organization');
             $table->date('issue_date');
-            $table->date('expiry_date')->nullable();
+            $table->date('expiration_date')->nullable();
+            $table->boolean('does_not_expire')->default(false);
             $table->string('credential_id')->nullable();
             $table->string('credential_url')->nullable();
-            $table->boolean('does_not_expire')->default(false);
-            $table->integer('order')->default(0);
+            $table->text('description')->nullable();
             $table->timestamps();
+
+            $table->index('issue_date');
+            $table->index('expiration_date');
         });
     }
 

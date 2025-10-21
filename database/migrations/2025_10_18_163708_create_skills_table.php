@@ -13,13 +13,12 @@ return new class extends Migration
     {
         Schema::create('skills', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('cv_id')->constrained()->onDelete('cascade');
-            $table->string('skill_name');
-            $table->enum('proficiency_level', ['beginner', 'intermediate', 'advanced', 'expert'])->default('intermediate');
+            $table->string('name');
+            $table->enum('level', ['beginner', 'intermediate', 'advanced', 'expert'])->default('intermediate');
+            $table->integer('percentage')->unsigned()->nullable();
             $table->enum('category', ['technical', 'soft', 'language', 'other'])->default('technical');
-            $table->integer('years_of_experience')->nullable();
-            $table->integer('order')->default(0);
             $table->timestamps();
+            $table->index('category');
         });
     }
 

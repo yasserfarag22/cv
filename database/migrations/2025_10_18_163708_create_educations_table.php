@@ -13,17 +13,19 @@ return new class extends Migration
     {
         Schema::create('educations', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('cv_id')->constrained()->onDelete('cascade');
-            $table->string('degree'); // Bachelor, Master, PhD, Diploma, etc.
-            $table->string('institution');
+            $table->string('degree');
             $table->string('field_of_study');
+            $table->string('institution');
+            $table->string('location')->nullable();
             $table->date('start_date');
             $table->date('end_date')->nullable();
             $table->boolean('is_current')->default(false);
-            $table->string('grade')->nullable(); // GPA, Percentage, etc.
+            $table->string('grade', 50)->nullable();
             $table->text('description')->nullable();
-            $table->integer('order')->default(0);
+            $table->json('activities')->nullable();
             $table->timestamps();
+
+            $table->index(['start_date', 'end_date']);
         });
     }
 

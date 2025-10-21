@@ -10,8 +10,13 @@
         "barryvdh/laravel-dompdf": "^3.1",
         "intervention/image": "^3.11",
         "laravel/framework": "^12.0",
+        "laravel/socialite": "^5.23",
         "laravel/tinker": "^2.10.1",
-        "phpoffice/phpword": "^1.4"
+        "livewire/livewire": "^3.6",
+        "mcamara/laravel-localization": "^2.3",
+        "phpoffice/phpword": "^1.4",
+        "predis/predis": "^3.2",
+        "spatie/laravel-permission": "^6.21"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

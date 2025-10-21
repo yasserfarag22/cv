@@ -1,19 +1,15 @@
 <?php
 
-use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\CVController;
+use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\PersonalInfoController;
-use App\Http\Controllers\WorkExperienceController;
-use App\Http\Controllers\EducationController;
-use App\Http\Controllers\SkillController;
-use App\Http\Controllers\CertificationController;
-use App\Http\Controllers\LanguageController;
-use App\Http\Controllers\ProjectController;
-use App\Http\Controllers\ReferenceController;
+use App\Http\Controllers\ResumeController;
+use App\Http\Controllers\ResumeSectionController;
+use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\ExportController;
-use App\Http\Controllers\ATSController;
 use Illuminate\Support\Facades\Route;
+use Mcamara\LaravelLocalization\Facades\LaravelLocalization;
+use Livewire\Livewire;
 
 /*
 |--------------------------------------------------------------------------
@@ -21,116 +17,130 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-// Public Routes
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::group([
+    'prefix' => LaravelLocalization::setLocale(),
+    'middleware' => ['localeSessionRedirect', 'localizationRedirect', 'localeViewPath']
+], function() {
+    Livewire::setUpdateRoute(function ($handle) {
+        return Route::post('/livewire/update', $handle);
+    });
+    // Home Page
+    Route::get('/', function () {
+        return view('welcome');
+    })->name('home');
 
-// Authentication Routes (Laravel Breeze)
-require __DIR__.'/auth.php';
+    // Google OAuth Routes
+    Route::prefix('auth/google')->name('auth.google.')->group(function () {
+        Route::get('/', [GoogleAuthController::class, 'redirect'])->name('redirect');
+        Route::get('/callback', [GoogleAuthController::class, 'callback'])->name('callback');
+    });
 
-// Protected Routes
-Route::middleware(['auth', 'verified'])->group(function () {
+    // Public Templates
+    Route::get('/templates', [TemplateController::class, 'index'])->name('templates.index');
+    Route::get('/templates/{template}', [TemplateController::class, 'show'])->name('templates.show');
+    Route::get('/templates/{template}/preview', [TemplateController::class, 'preview'])->name('templates.preview');
 
-    // Dashboard
-    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    // Subscription Plans (Public)
+    Route::get('/pricing', [SubscriptionController::class, 'plans'])->name('subscription.plans');
 
-    // Profile
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    // Public Resume View (by slug)
+    Route::get('/r/{slug}', function ($slug) {
+        $resume = \App\Models\Resume::where('slug', $slug)
+            ->where('is_public', true)
+            ->firstOrFail();
 
-    // CV Management
-    Route::prefix('cv')->name('cv.')->group(function () {
-        Route::get('/', [CVController::class, 'index'])->name('index');
-        Route::get('/create', [CVController::class, 'create'])->name('create');
-        Route::post('/', [CVController::class, 'store'])->name('store');
+        $resume->incrementViews();
 
-        Route::middleware('cv.owner')->group(function () {
-            Route::get('/{cv:slug}', [CVController::class, 'show'])->name('show');
-            Route::get('/{cv:slug}/edit', [CVController::class, 'edit'])->name('edit');
-            Route::put('/{cv:slug}', [CVController::class, 'update'])->name('update');
-            Route::delete('/{cv:slug}', [CVController::class, 'destroy'])->name('destroy');
-            Route::get('/{cv:slug}/preview', [CVController::class, 'preview'])->name('preview');
-            Route::post('/{cv:slug}/duplicate', [CVController::class, 'duplicate'])->name('duplicate');
+        return view('resumes.public', compact('resume'));
+    })->name('resume.public');
 
-            // Personal Info
-            Route::put('/{cv:slug}/personal-info', [PersonalInfoController::class, 'update'])
-                ->name('personal-info.update');
+    // Protected Routes (Requires Authentication)
+    Route::middleware(['auth', 'verified'])->group(function () {
 
-            // Work Experience
-            Route::post('/{cv:slug}/experience', [WorkExperienceController::class, 'store'])
-                ->name('experience.store');
-            Route::put('/{cv:slug}/experience/{experience}', [WorkExperienceController::class, 'update'])
-                ->name('experience.update');
-            Route::delete('/{cv:slug}/experience/{experience}', [WorkExperienceController::class, 'destroy'])
-                ->name('experience.destroy');
+        // Dashboard
+        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/dashboard/resumes', [DashboardController::class, 'myResumes'])->name('dashboard.resumes');
+        Route::get('/dashboard/settings', [DashboardController::class, 'settings'])->name('dashboard.settings');
+        Route::put('/dashboard/settings', [DashboardController::class, 'updateSettings'])->name('dashboard.settings.update');
 
-            // Education
-            Route::post('/{cv:slug}/education', [EducationController::class, 'store'])
-                ->name('education.store');
-            Route::put('/{cv:slug}/education/{education}', [EducationController::class, 'update'])
-                ->name('education.update');
-            Route::delete('/{cv:slug}/education/{education}', [EducationController::class, 'destroy'])
-                ->name('education.destroy');
+        // Resumes Routes (Manual order to avoid conflicts)
+        // Create routes FIRST (before {resume} parameter routes)
+        Route::get('/resumes/create', [ResumeController::class, 'create'])
+            ->name('resumes.create')
+            ->middleware('check.resume.limit');
 
-            // Skills
-            Route::post('/{cv:slug}/skill', [SkillController::class, 'store'])
-                ->name('skill.store');
-            Route::put('/{cv:slug}/skill/{skill}', [SkillController::class, 'update'])
-                ->name('skill.update');
-            Route::delete('/{cv:slug}/skill/{skill}', [SkillController::class, 'destroy'])
-                ->name('skill.destroy');
+        Route::post('/resumes', [ResumeController::class, 'store'])
+            ->name('resumes.store')
+            ->middleware('check.resume.limit');
 
-            // Certifications
-            Route::post('/{cv:slug}/certification', [CertificationController::class, 'store'])
-                ->name('certification.store');
-            Route::put('/{cv:slug}/certification/{certification}', [CertificationController::class, 'update'])
-                ->name('certification.update');
-            Route::delete('/{cv:slug}/certification/{certification}', [CertificationController::class, 'destroy'])
-                ->name('certification.destroy');
+        // List
+        Route::get('/resumes', [ResumeController::class, 'index'])->name('resumes.index');
 
-            // Languages
-            Route::post('/{cv:slug}/language', [LanguageController::class, 'store'])
-                ->name('language.store');
-            Route::put('/{cv:slug}/language/{language}', [LanguageController::class, 'update'])
-                ->name('language.update');
-            Route::delete('/{cv:slug}/language/{language}', [LanguageController::class, 'destroy'])
-                ->name('language.destroy');
+        // Resume specific routes (with {resume} parameter)
+        Route::get('/resumes/{resume}', [ResumeController::class, 'show'])->name('resumes.show');
+        Route::get('/resumes/{resume}/edit', [ResumeController::class, 'edit'])->name('resumes.edit');
+        Route::put('/resumes/{resume}', [ResumeController::class, 'update'])->name('resumes.update');
+        Route::delete('/resumes/{resume}', [ResumeController::class, 'destroy'])->name('resumes.destroy');
 
-            // Projects
-            Route::post('/{cv:slug}/project', [ProjectController::class, 'store'])
-                ->name('project.store');
-            Route::put('/{cv:slug}/project/{project}', [ProjectController::class, 'update'])
-                ->name('project.update');
-            Route::delete('/{cv:slug}/project/{project}', [ProjectController::class, 'destroy'])
-                ->name('project.destroy');
+        // Resume Actions
+        Route::get('/resumes/{resume}/preview', [ResumeController::class, 'preview'])->name('resumes.preview');
+        Route::get('/resumes/{resume}/data', [ResumeController::class, 'downloadData'])->name('resumes.download-data');
+        Route::post('/resumes/{resume}/duplicate', [ResumeController::class, 'duplicate'])
+            ->name('resumes.duplicate')
+            ->middleware('check.resume.limit');
+        Route::patch('/resumes/{resume}/toggle-public', [ResumeController::class, 'togglePublic'])
+            ->name('resumes.toggle-public');
+        Route::patch('/resumes/{resume}/change-template', [ResumeController::class, 'changeTemplate'])
+            ->name('resumes.change-template');
 
-            // References
-            Route::post('/{cv:slug}/reference', [ReferenceController::class, 'store'])
-                ->name('reference.store');
-            Route::put('/{cv:slug}/reference/{reference}', [ReferenceController::class, 'update'])
-                ->name('reference.update');
-            Route::delete('/{cv:slug}/reference/{reference}', [ReferenceController::class, 'destroy'])
-                ->name('reference.destroy');
+        // Resume Sections
+        Route::prefix('resumes/{resume}/sections')->name('sections.')->group(function () {
+            Route::post('/', [ResumeSectionController::class, 'store'])->name('store');
+            Route::put('/{section}', [ResumeSectionController::class, 'update'])->name('update');
+            Route::delete('/{section}', [ResumeSectionController::class, 'destroy'])->name('destroy');
+            Route::post('/reorder', [ResumeSectionController::class, 'reorder'])->name('reorder');
+            Route::patch('/{section}/toggle-visibility', [ResumeSectionController::class, 'toggleVisibility'])
+                ->name('toggle-visibility');
+            Route::post('/{section}/move-up', [ResumeSectionController::class, 'moveUp'])
+                ->name('move-up');
+            Route::post('/{section}/move-down', [ResumeSectionController::class, 'moveDown'])
+                ->name('move-down');
+        });
 
-            // Export
-            Route::get('/{cv:slug}/export/pdf', [ExportController::class, 'pdf'])
-                ->name('export.pdf');
-            Route::get('/{cv:slug}/export/word', [ExportController::class, 'word'])
-                ->name('export.word');
-            Route::get('/{cv:slug}/print', [ExportController::class, 'print'])
-                ->name('print');
+        // Export Routes
+        Route::prefix('export')->name('export.')->group(function () {
+            Route::get('/resumes/{resume}/pdf', [ExportController::class, 'exportPdf'])->name('pdf');
+            Route::get('/resumes/{resume}/word', [ExportController::class, 'exportWord'])->name('word');
+            Route::get('/resumes/{resume}/image', [ExportController::class, 'exportImage'])->name('image');
+            Route::get('/resumes/{resume}/html', [ExportController::class, 'exportHtml'])->name('html');
+            Route::get('/resumes/{resume}/print', [ExportController::class, 'print'])->name('print');
+            Route::post('/resumes/{resume}/email', [ExportController::class, 'email'])->name('email');
+            Route::get('/resumes/all', [ExportController::class, 'downloadAll'])->name('all');
+        });
 
-            // ATS Score
-            Route::get('/{cv:slug}/ats-score', [ATSController::class, 'checkScore'])
-                ->name('ats.score');
-            Route::get('/{cv:slug}/optimization-tips', [ATSController::class, 'optimizationTips'])
-                ->name('ats.tips');
+        // Templates (Protected Routes)
+        Route::post('/templates/{template}/apply', [TemplateController::class, 'apply'])
+            ->name('templates.apply');
+
+        // Subscriptions
+        Route::prefix('subscription')->name('subscription.')->group(function () {
+            Route::get('/current', [SubscriptionController::class, 'current'])->name('current');
+            Route::get('/checkout/{plan}', [SubscriptionController::class, 'checkout'])->name('checkout');
+            Route::post('/subscribe/{plan}', [SubscriptionController::class, 'subscribe'])->name('subscribe');
+            Route::get('/success', [SubscriptionController::class, 'success'])->name('success');
+            Route::post('/cancel', [SubscriptionController::class, 'cancel'])->name('cancel');
+            Route::post('/resume', [SubscriptionController::class, 'resume'])->name('resume');
+            Route::post('/swap/{plan}', [SubscriptionController::class, 'swap'])->name('swap');
+            Route::post('/apply-coupon', [SubscriptionController::class, 'applyCoupon'])->name('apply-coupon');
+            Route::get('/payments/{payment}/invoice', [SubscriptionController::class, 'downloadInvoice'])
+                ->name('download-invoice');
         });
     });
 
-    // ATS Keywords Analyzer (doesn't require CV)
-    Route::post('/cv/analyze-keywords', [ATSController::class, 'analyzeKeywords'])
-        ->name('cv.analyze-keywords');
+    // Webhook (Outside Auth)
+    Route::post('/webhooks/subscription', [SubscriptionController::class, 'webhook'])
+        ->name('subscription.webhook');
+
+    // Auth Routes
+    require __DIR__ . '/auth.php';
 });

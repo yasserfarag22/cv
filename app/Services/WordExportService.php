@@ -309,7 +309,7 @@ class WordExportService
 
     public function download()
     {
-        $filename = \Illuminate\Support\Str::slug($this->cv->personalInfo->full_name) . '-cv.docx';
+        $filename = \Illuminate\Support\Str::slug($this->cv->personalInfo->full_name) . '-resumes.docx';
 
         $objWriter = \PhpOffice\PhpWord\IOFactory::createWriter($this->phpWord, 'Word2007');
 

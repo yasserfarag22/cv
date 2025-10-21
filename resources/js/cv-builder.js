@@ -401,7 +401,7 @@ document.addEventListener('DOMContentLoaded', () => {
     new FormValidator();
 
     // Initialize ATS checker if on CV edit page
-    const cvId = document.querySelector('[data-cv-id]')?.dataset.cvId;
+    const cvId = document.querySelector('[data-resumes-id]')?.dataset.cvId;
     if (cvId) {
         const atsChecker = new ATSScoreChecker(cvId);
         const checkButton = document.getElementById('check-ats-score');

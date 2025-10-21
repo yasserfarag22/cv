@@ -13,17 +13,23 @@ return new class extends Migration
     {
         Schema::create('templates', function (Blueprint $table) {
             $table->id();
-            $table->string('name');
-            $table->string('slug')->unique();
+            $table->string('name', 100);
+            $table->string('slug', 100)->unique();
             $table->text('description')->nullable();
-            $table->string('preview_image')->nullable();
-            $table->boolean('is_ats_friendly')->default(false);
+            $table->string('thumbnail');
+            $table->enum('category', ['classic', 'modern', 'creative', 'ats'])->default('modern');
             $table->boolean('is_premium')->default(false);
-            $table->string('category')->default('professional'); // professional, creative, technical, simple
-            $table->text('html_structure')->nullable();
-            $table->text('css_styles')->nullable();
+            $table->string('blade_view');
+            $table->json('styles')->nullable();
+            $table->json('settings')->nullable();
             $table->boolean('is_active')->default(true);
+            $table->integer('sort_order')->unsigned()->default(0);
+            $table->integer('downloads_count')->unsigned()->default(0);
             $table->timestamps();
+
+            $table->index(['category', 'is_active']);
+            $table->index(['is_premium', 'is_active']);
+            $table->index('sort_order');
         });
     }
 

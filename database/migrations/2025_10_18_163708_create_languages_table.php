@@ -13,10 +13,14 @@ return new class extends Migration
     {
         Schema::create('languages', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('cv_id')->constrained()->onDelete('cascade');
-            $table->string('language_name');
-            $table->enum('proficiency_level', ['native', 'fluent', 'professional', 'intermediate', 'basic'])->default('intermediate');
-            $table->integer('order')->default(0);
+            $table->string('name', 100);
+            $table->enum('proficiency', [
+                'elementary',
+                'limited',
+                'professional',
+                'full_professional',
+                'native'
+            ])->default('professional');
             $table->timestamps();
         });
     }

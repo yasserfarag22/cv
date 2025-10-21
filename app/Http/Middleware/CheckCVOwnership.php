@@ -10,7 +10,7 @@ class CheckCVOwnership
 {
     public function handle(Request $request, Closure $next)
     {
-        $cv = $request->route('cv');
+        $cv = $request->route('resumes');
 
         if ($cv instanceof CV && $cv->user_id !== auth()->id()) {
             abort(403, 'Unauthorized access');

@@ -1,68 +1,226 @@
 <?php
 
-
 namespace App\Http\Controllers;
 
-use App\Models\CV;
-use App\Services\WordExportService;
-use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Support\Str;
+use App\Models\Resume;
+use App\Services\PdfGeneratorService;
+use App\Services\ExportService;
+use App\Jobs\GeneratePdfJob;
+use Illuminate\Http\Request;
 
 class ExportController extends Controller
 {
-    public function pdf(CV $cv)
+    protected $pdfService;
+    protected $exportService;
+
+    public function __construct(PdfGeneratorService $pdfService, ExportService $exportService)
     {
-        $this->authorize('view', $cv);
+        $this->pdfService = $pdfService;
+        $this->exportService = $exportService;
+    }
 
-        $cv->load([
-            'personalInfo', 'educations', 'experiences', 'skills',
-            'certifications', 'languages', 'projects', 'references', 'template'
-        ]);
+    /**
+     * Export resume as PDF
+     */
+    public function exportPdf(Request $request, Resume $resume)
+    {
+        $this->authorize('export', $resume);
+        $this->authorize('downloadAs', [$resume, 'pdf']);
 
-        $templateView = 'templates.' . $cv->template->slug;
+        $watermark = !auth()->user()->canRemoveWatermark();
 
-        $pdf = Pdf::loadView($templateView, compact('cv'))
-            ->setPaper('a4', 'portrait')
-            ->setOptions([
-                'isHtml5ParserEnabled' => true,
-                'isRemoteEnabled' => true,
-                'defaultFont' => 'Arial',
+        try {
+            // Check if async export is needed
+            if ($request->boolean('async')) {
+                GeneratePdfJob::dispatch($resume, $watermark, auth()->id());
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'جاري تجهيز ملف PDF... سيتم إرساله إلى بريدك الإلكتروني',
+                ]);
+            }
+
+            // Generate PDF immediately
+            $pdf = $this->pdfService->generate($resume, $watermark);
+
+            $resume->markAsExported();
+
+            $filename = $this->exportService->sanitizeFilename($resume->title) . '.pdf';
+
+            return response()->streamDownload(function() use ($pdf) {
+                echo $pdf->output();
+            }, $filename, [
+                'Content-Type' => 'application/pdf',
             ]);
 
-        $filename = Str::slug($cv->personalInfo->full_name) . '-cv.pdf';
+        } catch (\Exception $e) {
+            \Log::error('PDF Export Error: ' . $e->getMessage());
 
-        return $pdf->download($filename);
+            return redirect()
+                ->back()
+                ->with('error', 'حدث خطأ أثناء تصدير ملف PDF. يرجى المحاولة مرة أخرى.');
+        }
     }
 
-    public function word(CV $cv)
+    /**
+     * Export resume as Word (DOCX)
+     */
+    public function exportWord(Resume $resume)
     {
-        $this->authorize('view', $cv);
+        $this->authorize('export', $resume);
+        $this->authorize('downloadAs', [$resume, 'word']);
 
-        $cv->load([
-            'personalInfo', 'educations', 'experiences', 'skills',
-            'certifications', 'languages', 'projects'
-        ]);
+        try {
+            $docx = $this->exportService->generateWord($resume);
 
-        $wordService = new WordExportService($cv);
-        $wordService->generate();
+            $resume->markAsExported();
 
-        return response()->streamDownload(function() use ($wordService) {
-            $wordService->download();
-        }, Str::slug($cv->personalInfo->full_name) . '-cv.docx');
+            $filename = $this->exportService->sanitizeFilename($resume->title) . '.docx';
+
+            return response()->download($docx, $filename, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            ])->deleteFileAfterSend(true);
+
+        } catch (\Exception $e) {
+            \Log::error('Word Export Error: ' . $e->getMessage());
+
+            return redirect()
+                ->back()
+                ->with('error', 'حدث خطأ أثناء تصدير ملف Word. يرجى المحاولة مرة أخرى.');
+        }
     }
 
-    public function print(CV $cv)
+    /**
+     * Export resume as Image (PNG)
+     */
+    public function exportImage(Resume $resume)
     {
-        $this->authorize('view', $cv);
+        $this->authorize('export', $resume);
+        $this->authorize('downloadAs', [$resume, 'image']);
 
-        $cv->load([
-            'personalInfo', 'educations', 'experiences', 'skills',
-            'certifications', 'languages', 'projects', 'references', 'template'
+        try {
+            $image = $this->exportService->generateImage($resume);
+
+            $resume->markAsExported();
+
+            $filename = $this->exportService->sanitizeFilename($resume->title) . '.png';
+
+            return response()->download($image, $filename, [
+                'Content-Type' => 'image/png',
+            ])->deleteFileAfterSend(true);
+
+        } catch (\Exception $e) {
+            \Log::error('Image Export Error: ' . $e->getMessage());
+
+            return redirect()
+                ->back()
+                ->with('error', 'حدث خطأ أثناء تصدير الصورة. يرجى المحاولة مرة أخرى.');
+        }
+    }
+
+    /**
+     * Export resume as HTML
+     */
+    public function exportHtml(Resume $resume)
+    {
+        $this->authorize('export', $resume);
+        $this->authorize('downloadAs', [$resume, 'html']);
+
+        try {
+            $html = $this->exportService->generateHtml($resume);
+
+            $resume->markAsExported();
+
+            $filename = $this->exportService->sanitizeFilename($resume->title) . '.html';
+
+            return response()->streamDownload(function() use ($html) {
+                echo $html;
+            }, $filename, [
+                'Content-Type' => 'text/html',
+            ]);
+
+        } catch (\Exception $e) {
+            \Log::error('HTML Export Error: ' . $e->getMessage());
+
+            return redirect()
+                ->back()
+                ->with('error', 'حدث خطأ أثناء تصدير ملف HTML. يرجى المحاولة مرة أخرى.');
+        }
+    }
+
+    /**
+     * Print resume (optimized for printing)
+     */
+    public function print(Resume $resume)
+    {
+        $this->authorize('view', $resume);
+
+        $resume->load('sections.sectionable', 'template');
+
+        return view('resumes.print', compact('resume'));
+    }
+
+    /**
+     * Share resume via email
+     */
+    public function email(Request $request, Resume $resume)
+    {
+        $this->authorize('share', $resume);
+
+        $validated = $request->validate([
+            'email' => 'required|email',
+            'message' => 'nullable|string|max:500',
+            'format' => 'required|in:pdf,word,html',
         ]);
 
-        $templateView = 'templates.' . $cv->template->slug;
+        try {
+            $this->exportService->sendViaEmail(
+                $resume,
+                $validated['email'],
+                $validated['format'],
+                $validated['message'] ?? null
+            );
 
-        return view($templateView, compact('cv'));
+            return response()->json([
+                'success' => true,
+                'message' => 'تم إرسال السيرة الذاتية بنجاح إلى ' . $validated['email'],
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'حدث خطأ أثناء إرسال البريد الإلكتروني',
+            ], 500);
+        }
+    }
+
+    /**
+     * Download all resumes as ZIP
+     */
+    public function downloadAll()
+    {
+        $user = auth()->user();
+        $resumes = $user->resumes()->with('template', 'sections.sectionable')->get();
+
+        if ($resumes->isEmpty()) {
+            return redirect()
+                ->back()
+                ->with('error', 'ليس لديك سير ذاتية للتصدير');
+        }
+
+        try {
+            $zipPath = $this->exportService->generateZip($resumes, !$user->canRemoveWatermark());
+
+            return response()->download($zipPath, 'my-resumes.zip', [
+                'Content-Type' => 'application/zip',
+            ])->deleteFileAfterSend(true);
+
+        } catch (\Exception $e) {
+            \Log::error('Bulk Export Error: ' . $e->getMessage());
+
+            return redirect()
+                ->back()
+                ->with('error', 'حدث خطأ أثناء تصدير السير الذاتية');
+        }
     }
 }
-

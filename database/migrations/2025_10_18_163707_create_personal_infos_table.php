@@ -13,25 +13,24 @@ return new class extends Migration
     {
         Schema::create('personal_infos', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('cv_id')->constrained()->onDelete('cascade');
             $table->string('full_name');
             $table->string('email');
-            $table->string('phone')->nullable();
+            $table->string('phone', 20)->nullable();
+            $table->string('country', 100)->nullable();
+            $table->string('city', 100)->nullable();
             $table->string('address')->nullable();
-            $table->string('city')->nullable();
-            $table->string('country')->nullable();
-            $table->string('postal_code')->nullable();
-            $table->string('linkedin')->nullable();
-            $table->string('github')->nullable();
-            $table->string('website')->nullable();
-            $table->string('portfolio')->nullable();
-            $table->string('profile_image')->nullable();
-            $table->text('professional_summary')->nullable();
-            $table->string('job_title')->nullable();
+            $table->string('postal_code', 20)->nullable();
+            $table->date('date_of_birth')->nullable();
+            $table->string('nationality', 100)->nullable();
+            $table->string('linkedin_url')->nullable();
+            $table->string('website_url')->nullable();
+            $table->string('github_url')->nullable();
+            $table->string('portfolio_url')->nullable();
+            $table->string('photo')->nullable();
+            $table->json('social_links')->nullable();
             $table->timestamps();
         });
     }
-
     /**
      * Reverse the migrations.
      */

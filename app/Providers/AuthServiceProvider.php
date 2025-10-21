@@ -2,9 +2,12 @@
 
 namespace App\Providers;
 
-use App\Models\CV;
-use App\Policies\CVPolicy;
+use App\Models\Resume;
+use App\Models\Template;
+use App\Policies\ResumePolicy;
+use App\Policies\TemplatePolicy;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
+use Illuminate\Support\Facades\Gate;
 
 class AuthServiceProvider extends ServiceProvider
 {
@@ -14,13 +17,36 @@ class AuthServiceProvider extends ServiceProvider
      * @var array<class-string, class-string>
      */
     protected $policies = [
-        \App\Models\CV::class => \App\Policies\CVPolicy::class,
+        Resume::class => ResumePolicy::class,
+        Template::class => TemplatePolicy::class,
     ];
+
     /**
      * Register any authentication / authorization services.
      */
     public function boot(): void
     {
-        //
+        $this->registerPolicies();
+
+        // Additional Gates if needed
+        Gate::define('access-admin', function ($user) {
+            return $user->is_admin ?? false;
+        });
+
+        Gate::define('use-ai-features', function ($user) {
+            return $user->hasActiveSubscription() && $user->getAiWordsLimit() > 0;
+        });
+
+        Gate::define('remove-watermark', function ($user) {
+            return $user->canRemoveWatermark();
+        });
+
+        Gate::define('create-unlimited-resumes', function ($user) {
+            $subscription = $user->activeSubscription;
+            if (!$subscription) {
+                return false;
+            }
+            return ($subscription->plan->limits['max_resumes'] ?? 1) >= 999999;
+        });
     }
 }

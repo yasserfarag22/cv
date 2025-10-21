@@ -11,19 +11,27 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('cvs', function (Blueprint $table) {
+        Schema::create('resumes', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->foreignId('template_id')->constrained()->onDelete('restrict');
+            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('template_id')->nullable()->constrained()->nullOnDelete();
             $table->string('title');
-            $table->string('slug')->unique();
-            $table->boolean('is_ats_friendly')->default(false);
-            $table->enum('status', ['draft', 'published', 'archived'])->default('draft');
-            $table->timestamp('published_at')->nullable();
+            $table->string('job_title')->nullable();
+            $table->text('summary')->nullable();
+            $table->json('customization')->nullable();
+            $table->integer('views_count')->unsigned()->default(0);
+            $table->timestamp('last_exported_at')->nullable();
+            $table->boolean('is_public')->default(false);
+            $table->string('slug')->nullable()->unique();
             $table->timestamps();
             $table->softDeletes();
+
+            $table->index(['user_id', 'created_at']);
+            $table->index('slug');
+            $table->index(['is_public', 'created_at']);
         });
     }
+
 
     /**
      * Reverse the migrations.
